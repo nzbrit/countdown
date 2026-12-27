@@ -69,7 +69,7 @@ function installTip() {
   const hide = h('button', { type: 'button' }, 'Got it');
   const tip = h('div', { className: 'note row' },
     h('p', {}, 'On iPhone, first tap Share, then Add to Home Screen, and open the app from there. '
-      + "Countdowns made in Safari don't carry over."), hide);
+      + "Safari may delete countdowns if you don't visit for a week, and they don't carry over to the app."), hide);
   hide.addEventListener('click', () => {
     try { localStorage.setItem(TIP_KEY, '1'); } catch { /* it will show again next time */ }
     tip.remove();
@@ -198,7 +198,7 @@ function formScreen(existing) {
   const searchText = () => query.value.trim() || title.value.trim();
   const paint = () => setScene(preview, picture, title.value.trim());
 
-  async function search() {
+  async function search(byHand = false) {
     const text = searchText();
     if (!text) { status.textContent = 'Add a title first.'; return; }
     const mine = ++latest;
@@ -210,12 +210,18 @@ function formScreen(existing) {
     if (result.status !== 'ok') {
       searched = null; // lets the same words be tried again
       status.textContent = SEARCH_MESSAGES[result.status];
+      if (result.status === 'none' && !keepPicture) {
+        picture = null; // the old picture belonged to different words
+        paint();
+        if (saved) addPictureAfterSave();
+      }
       return;
     }
     status.textContent = '';
     batch = result.pictures;
     position = batch.length > 1 && batch[0].url === picture?.url ? 1 : 0;
     picture = batch[position];
+    if (byHand) keepPicture = true;
     paint();
     if (saved) addPictureAfterSave();
   }
@@ -239,9 +245,9 @@ function formScreen(existing) {
     searchIfNeeded();
   });
   shuffle.addEventListener('click', () => {
-    keepPicture = true;
-    if (searchText() !== searched) search();
+    if (searchText() !== searched) search(true);
     else if (batch.length) {
+      keepPicture = true;
       position = (position + 1) % batch.length;
       picture = batch[position];
       paint();

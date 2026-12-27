@@ -7,7 +7,8 @@ Countdowns are saved only in your browser. There is no login or server, so clear
 browser data deletes them.
 
 On iPhone, add the app to your home screen before creating countdowns, because the home
-screen app and Safari keep separate storage.
+screen app and Safari keep separate storage. Safari may also delete saved countdowns if you
+don't visit for about a week.
 
 ## Development
 
