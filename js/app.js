@@ -58,6 +58,25 @@ function shortLeft(at) {
   return [r.hours, r.minutes, r.seconds].map(n => String(n).padStart(2, '0')).join(':');
 }
 
+const TIP_KEY = 'countdowns.tipHidden';
+
+// On iPhone the home screen app has its own storage, so it should be installed first.
+function installTip() {
+  if (!/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.standalone) return null;
+  try {
+    if (localStorage.getItem(TIP_KEY)) return null;
+  } catch { return null; }
+  const hide = h('button', { type: 'button' }, 'Got it');
+  const tip = h('div', { className: 'note row' },
+    h('p', {}, 'On iPhone, first tap Share, then Add to Home Screen, and open the app from there. '
+      + "Countdowns made in Safari don't carry over."), hide);
+  hide.addEventListener('click', () => {
+    try { localStorage.setItem(TIP_KEY, '1'); } catch { /* it will show again next time */ }
+    tip.remove();
+  });
+  return tip;
+}
+
 /* ---------- Screens ---------- */
 
 function listScreen() {
@@ -83,6 +102,7 @@ function listScreen() {
   show('Countdowns', h('div', { className: 'page' },
     h('div', { className: 'bar' }, h('h1', {}, 'Countdowns'),
       h('a', { className: 'button primary', href: '#/new' }, 'Add')),
+    installTip(),
     damaged ? h('p', { className: 'note', role: 'alert' },
       "Some saved countdowns couldn't be read. A copy of the original data was kept if there was room.") : null,
     cards.length ? h('div', { className: 'cards' }, ...cards.map(c => c.el))
@@ -284,5 +304,5 @@ function route() {
 
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
-setInterval(() => tick(), 1000);
+setInterval(() => tick(), 250); // several times a second, so the display never lags the clock
 route();
