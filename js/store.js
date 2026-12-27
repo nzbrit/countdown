@@ -1,5 +1,6 @@
 const KEY = 'countdowns.v1';
 const DAMAGED_KEY = 'countdowns.v1.damaged';
+const SEEN_KEY = 'countdowns.v1.damagedSeen';
 const IMAGE_HOSTS = ['upload.wikimedia.org', 'thumb.wikimedia.org'];
 const PAGE_HOSTS = ['commons.wikimedia.org'];
 
@@ -33,7 +34,29 @@ export function isCountdown(c) {
 }
 
 export function createStore(storage) {
-  // `writable` is false when writing could destroy data we failed to read or copy.
+  const copyKey = n => (n === 1 ? DAMAGED_KEY : `${DAMAGED_KEY}.${n}`);
+
+  function countCopies() {
+    let n = 0;
+    while (storage.getItem(copyKey(n + 1)) !== null) n++;
+    return n;
+  }
+
+  // Each different damaged original gets its own copy, so none replaces another.
+  function keepCopy(raw) {
+    const n = countCopies();
+    if (n === 0 || storage.getItem(copyKey(n)) !== raw) storage.setItem(copyKey(n + 1), raw);
+  }
+
+  function hasUnseenCopies() {
+    try {
+      return countCopies() > Number(storage.getItem(SEEN_KEY) ?? 0);
+    } catch {
+      return false;
+    }
+  }
+
+  // `damaged` here means damaged and not copied. `writable` is false when writing could destroy data we failed to read or copy.
   function read() {
     let raw;
     try {
@@ -51,8 +74,8 @@ export function createStore(storage) {
       return { items, damaged: false, writable: true };
     }
     try {
-      storage.setItem(DAMAGED_KEY, raw);
-      return { items, damaged: true, writable: true };
+      keepCopy(raw);
+      return { items, damaged: false, writable: true };
     } catch {
       return { items, damaged: true, writable: false };
     }
@@ -72,7 +95,12 @@ export function createStore(storage) {
   return {
     load() {
       const { items, damaged } = read();
-      return { items, damaged };
+      return { items, damaged: damaged || hasUnseenCopies() };
+    },
+    dismissDamaged() {
+      try {
+        storage.setItem(SEEN_KEY, String(countCopies()));
+      } catch { /* the warning will show again next time */ }
     },
     save: countdown => update(items => (items.some(c => c.id === countdown.id)
       ? items.map(c => (c.id === countdown.id ? countdown : c))

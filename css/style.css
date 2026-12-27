@@ -78,4 +78,8 @@ label small { font-weight: 400; color: var(--soft); }
 .preview { height: 180px; border-radius: 18px; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .actions .primary { flex: 1; }
-summary { min-height: 44px; display: flex; align-items: center; color: var(--soft); cursor: pointer; }
+h1:focus { outline: none; }
+summary { min-height: 44px; display: flex; align-items: center; gap: 8px; color: var(--soft); cursor: pointer; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "▸"; }
+details[open] summary::before { content: "▾"; }

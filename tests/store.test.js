@@ -84,3 +84,24 @@ test('checks countdown fields', () => {
   }
   assert.equal(isCountdown(null), false);
 });
+test('a later problem keeps the earlier copy too', () => {
+  const s = fakeStorage({ [KEY]: '{first' });
+  const store = createStore(s);
+  store.load(); store.load();
+  store.save(item('a'));
+  s.data[KEY] = '{second';
+  store.load();
+  assert.equal(s.data[COPY], '{first');
+  assert.equal(s.data[`${COPY}.2`], '{second');
+  assert.equal(`${COPY}.3` in s.data, false);
+});
+test('the damaged warning stays after a save until dismissed', () => {
+  const s = fakeStorage({ [KEY]: '{first' });
+  const store = createStore(s);
+  store.save(item('a'));
+  assert.deepEqual(store.load(), { items: [item('a')], damaged: true });
+  store.dismissDamaged();
+  assert.equal(createStore(s).load().damaged, false);
+  s.data[KEY] = '{second';
+  assert.equal(store.load().damaged, true);
+});

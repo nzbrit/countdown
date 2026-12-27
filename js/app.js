@@ -60,15 +60,23 @@ function shortLeft(at) {
 
 const TIP_KEY = 'countdowns.tipHidden';
 
-// On iPhone the home screen app has its own storage, so it should be installed first.
+// True in a browser on iPhone or iPad, but not in the installed home screen app.
+function inIosBrowser() {
+  const { userAgent, maxTouchPoints, standalone } = navigator;
+  // iPads describe themselves as Macs, but no Mac has a touch screen.
+  const ios = /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+  return ios && !standalone;
+}
+
+// The home screen app has its own storage, so it should be installed first.
 function installTip() {
-  if (!/iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.standalone) return null;
+  if (!inIosBrowser()) return null;
   try {
     if (localStorage.getItem(TIP_KEY)) return null;
   } catch { return null; }
   const hide = h('button', { type: 'button' }, 'Got it');
   const tip = h('div', { className: 'note row' },
-    h('p', {}, 'On iPhone, first tap Share, then Add to Home Screen, and open the app from there. '
+    h('p', {}, 'On iPhone and iPad, first tap Share, then Add to Home Screen, and open the app from there. '
       + "Safari may delete countdowns if you don't visit for a week, and they don't carry over to the app."), hide);
   hide.addEventListener('click', () => {
     try { localStorage.setItem(TIP_KEY, '1'); } catch { /* it will show again next time */ }
@@ -77,16 +85,52 @@ function installTip() {
   return tip;
 }
 
+function damagedWarning() {
+  const hide = h('button', { type: 'button' }, 'Dismiss');
+  const note = h('div', { className: 'note row', role: 'alert' },
+    h('p', {}, "Some saved countdowns couldn't be read. A copy of the original data was kept if there was room."), hide);
+  hide.addEventListener('click', () => {
+    store.dismissDamaged();
+    note.remove();
+  });
+  return note;
+}
+
+function copyLinkBox(c) {
+  const status = h('p', { className: 'status', role: 'status' });
+  const copy = h('button', { type: 'button' }, 'Copy link');
+  copy.addEventListener('click', async () => {
+    const link = encodeLink(c, location.origin + location.pathname);
+    try {
+      await navigator.clipboard.writeText(link);
+      status.textContent = 'Link copied.';
+    } catch {
+      const input = h('input', { type: 'text', readOnly: true, value: link, ariaLabel: 'Countdown link' });
+      copy.replaceWith(input);
+      input.select();
+      status.textContent = 'Copy this link.';
+    }
+  });
+  return h('div', { className: 'foot' }, copy, status);
+}
+
 /* ---------- Screens ---------- */
 
 function listScreen() {
   const { items, damaged } = store.load();
-  const cards = sortCountdowns(items, Date.now()).map(c => {
+  const cards = items.map(c => {
     const left = h('span', { className: 'left' });
     const card = h('a', { className: 'card', href: `#/c/${c.id}` },
       h('span', { className: 'name' }, c.title), left, h('span', {}, formatDate(c.at)));
-    return { el: setScene(card, c.picture, c.title), update: () => { left.textContent = shortLeft(c.at); } };
+    return { at: c.at, el: setScene(card, c.picture, c.title), update: () => { left.textContent = shortLeft(c.at); } };
   });
+
+  const grid = h('div', { className: 'cards' });
+  // Moves cards only when the order changes, for example when a countdown passes zero.
+  function arrange() {
+    const order = sortCountdowns(cards, Date.now()).map(c => c.el);
+    if (order.some((el, i) => grid.children[i] !== el)) grid.replaceChildren(...order);
+  }
 
   const linkInput = h('input', { type: 'text', autocomplete: 'off' });
   const linkError = h('p', { className: 'error', role: 'alert' });
@@ -95,7 +139,7 @@ function listScreen() {
   linkForm.addEventListener('submit', event => {
     event.preventDefault();
     const text = linkInput.value.trim();
-    if (decodeLink(text, newId)) location.hash = text.slice(text.indexOf('#'));
+    if (decodeLink(text, newId)) location.hash = text.slice(text.indexOf('#/add/'));
     else linkError.textContent = "This link isn't valid.";
   });
 
@@ -103,13 +147,15 @@ function listScreen() {
     h('div', { className: 'bar' }, h('h1', {}, 'Countdowns'),
       h('a', { className: 'button primary', href: '#/new' }, 'Add')),
     installTip(),
-    damaged ? h('p', { className: 'note', role: 'alert' },
-      "Some saved countdowns couldn't be read. A copy of the original data was kept if there was room.") : null,
-    cards.length ? h('div', { className: 'cards' }, ...cards.map(c => c.el))
+    damaged ? damagedWarning() : null,
+    cards.length ? grid
       : h('div', { className: 'empty' }, h('p', {}, 'Nothing to count down to yet.'),
         h('a', { className: 'button', href: '#/new' }, 'Add your first countdown')),
     h('details', {}, h('summary', {}, 'Add from link'), linkForm),
-  ), () => cards.forEach(c => c.update()));
+  ), () => {
+    arrange();
+    cards.forEach(c => c.update());
+  });
 }
 
 function countdownScreen(c, topBar, footer) {
@@ -137,25 +183,10 @@ function countdownScreen(c, topBar, footer) {
 }
 
 function savedScreen(c) {
-  const status = h('p', { className: 'status', role: 'status' });
-  const copy = h('button', { type: 'button' }, 'Copy link');
-  const box = h('div', { className: 'foot' }, copy, status);
-  copy.addEventListener('click', async () => {
-    const link = encodeLink(c, location.origin + location.pathname);
-    try {
-      await navigator.clipboard.writeText(link);
-      status.textContent = 'Link copied.';
-    } catch {
-      const input = h('input', { type: 'text', readOnly: true, value: link, ariaLabel: 'Countdown link' });
-      copy.replaceWith(input);
-      input.select();
-      status.textContent = 'Copy this link.';
-    }
-  });
   countdownScreen(c, [
     h('a', { className: 'button', href: '#/' }, '‹ All'),
     h('a', { className: 'button', href: `#/edit/${c.id}` }, 'Edit'),
-  ], [box]);
+  ], [copyLinkBox(c)]);
 }
 
 function linkScreen(hash) {
@@ -167,7 +198,9 @@ function linkScreen(hash) {
     if (store.save(c)) location.replace(`#/c/${c.id}`);
     else error.textContent = SAVE_FAILED;
   });
-  countdownScreen(c, [h('a', { className: 'button', href: '#/' }, '‹ All')], [error, save]);
+  countdownScreen(c, [h('a', { className: 'button', href: '#/' }, '‹ All')], [error, save,
+    ...(inIosBrowser() ? [h('p', {}, 'Saving here keeps it in this browser. To put it in the home screen app, '
+      + 'copy the link, then use "Add from link" in the app.'), copyLinkBox(c)] : [])]);
 }
 
 function messageScreen(title, text) {
@@ -308,7 +341,14 @@ function route() {
   return listScreen();
 }
 
-addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+addEventListener('hashchange', () => {
+  route();
+  scrollTo(0, 0);
+  // Tells screen readers that the screen changed.
+  const heading = app.querySelector('h1');
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 setInterval(() => tick(), 250); // several times a second, so the display never lags the clock
 route();
